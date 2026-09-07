@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0c1222" />
+    <title>nano_cust Playground</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="https://github.com/nekoyukke/nano_cust" target="_blank" rel="noreferrer">
+          <span class="brand-mark">nc</span>
+          <span>nano_cust <b>Playground</b></span>
+        </a>
+        <div class="repo-status" id="repoStatus" aria-live="polite">コンパイラを準備中…</div>
+      </header>
+
+      <section class="intro">
+        <p class="eyebrow">BROWSER-ONLY COMPILER</p>
+        <h1>Scratch を、テキストでつくる。</h1>
+        <p>nano_cust をブラウザ内でコンパイル。サーバーへコードを送らず、生成した Scratch プロジェクトをすぐ保存できます。</p>
+      </section>
+
+      <section class="workspace" aria-label="nano_cust editor">
+        <div class="editor-panel">
+          <div class="panel-head">
+            <label for="exampleSelect">ソース</label>
+            <select id="exampleSelect" aria-label="サンプルを選択">
+              <option value="welcome">はじめの一歩</option>
+            </select>
+            <span class="file-name">main.nc</span>
+          </div>
+          <div class="editor-wrap">
+            <div class="line-numbers" id="lineNumbers" aria-hidden="true">1</div>
+            <textarea id="source" spellcheck="false" aria-label="nano_cust source code"></textarea>
+          </div>
+        </div>
+
+        <aside class="output-panel">
+          <div class="panel-head"><span>コンパイル結果</span><span class="dot" id="statusDot"></span></div>
+          <pre id="output" aria-live="polite">準備中…</pre>
+          <div class="actions">
+            <label class="toggle"><input id="forceType" type="checkbox" /> 型の暗黙変換を許可</label>
+            <button class="run" id="runButton" disabled><span>▶</span> コンパイルして保存</button>
+            <button class="check" id="checkButton" disabled>構文・型を確認</button>
+          </div>
+        </aside>
+      </section>
+
+      <footer>
+        <span>GitHub API から nano_cust を読込み</span>
+        <span>・</span>
+        <span>Python は Pyodide でこのブラウザ内だけで実行</span>
+      </footer>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
