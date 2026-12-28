@@ -14,6 +14,8 @@ select{font-size:16px;padding:8px}
 .title{font-size:15px;font-weight:600;word-break:break-word}
 .url{font-size:12px;color:#666;word-break:break-all;margin-top:4px}
 iframe{flex:0 1 340px;width:100%;max-width:340px;height:64px;border:0}
+.load{flex:0 1 340px;background:#e5e7eb;color:#111}
+#all{background:#374151}
 </style>
 </head>
 <body>
@@ -28,34 +30,54 @@ iframe{flex:0 1 340px;width:100%;max-width:340px;height:64px;border:0}
 <option value="m4a">m4a</option>
 <option value="flac">flac</option>
 </select>
-<button id="go">ボタンを出す</button>
+<button id="go">一覧を出す</button>
+<button id="all" hidden>全部順番に読み込む</button>
 </p>
+<p>変換ボタンは押した曲だけ読み込む。一斉リクエストで詰まらないようにしてある。</p>
 <div id="out"></div>
 <script>
+let loaders = [];
+// タイトル取得は同時4件まで
+const queue = []; let running = 0;
+function pump(){ while(running<4 && queue.length){ const job=queue.shift(); running++; job().finally(()=>{running--; pump();}); } }
+function enqueue(job){ queue.push(job); pump(); }
+
 document.getElementById('go').onclick = () => {
   const fmt = document.getElementById('fmt').value;
   const lines = [...new Set(document.getElementById('urls').value.split(/\s+/).map(s=>s.trim()).filter(s=>/^https?:\/\//.test(s)))];
   const out = document.getElementById('out');
-  out.innerHTML = '';
+  out.innerHTML = ''; loaders = [];
   for (const u of lines) {
     const div = document.createElement('div'); div.className='item';
     const meta = document.createElement('div'); meta.className='meta';
     const title = document.createElement('div'); title.className='title'; title.textContent = 'タイトル取得中…';
     const label = document.createElement('div'); label.className='url'; label.textContent = fmt + ' · ' + u;
     meta.append(title, label);
-    const f = document.createElement('iframe');
-    f.src = 'https://p.savenow.to/api/button/?url=' + encodeURIComponent(u) + '&f=' + fmt;
-    f.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads allow-top-navigation-by-user-activation');
-    f.loading = 'lazy';
-    div.append(meta, f);
+    const btn = document.createElement('button'); btn.className='load'; btn.textContent = '変換ボタンを読み込む';
+    const load = () => {
+      if (btn.dataset.done) return; btn.dataset.done = '1';
+      const f = document.createElement('iframe');
+      f.src = 'https://p.savenow.to/api/button/?url=' + encodeURIComponent(u) + '&f=' + fmt;
+      f.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads allow-top-navigation-by-user-activation');
+      btn.replaceWith(f);
+    };
+    btn.onclick = load;
+    loaders.push(load);
+    div.append(meta, btn);
     out.append(div);
-    fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent(u) + '&format=json')
+    enqueue(() => fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent(u) + '&format=json')
       .then(r => { if (!r.ok) throw 0; return r.json(); })
       .catch(() => fetch('https://noembed.com/embed?url=' + encodeURIComponent(u)).then(r => r.json()))
       .then(d => { title.textContent = d.title || '（タイトル不明）'; })
-      .catch(() => { title.textContent = '（タイトル取得失敗）'; });
+      .catch(() => { title.textContent = '（タイトル取得失敗）'; }));
   }
+  document.getElementById('all').hidden = !lines.length;
   if (!lines.length) out.textContent = 'URLが無い';
+};
+document.getElementById('all').onclick = async (e) => {
+  e.target.disabled = true;
+  for (const load of loaders) { load(); await new Promise(r => setTimeout(r, 1200)); }
+  e.target.disabled = false;
 };
 </script>
 </body>
