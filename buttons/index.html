@@ -16,6 +16,8 @@ select{font-size:16px;padding:8px}
 iframe{flex:0 1 340px;width:100%;max-width:340px;height:64px;border:0}
 .load{flex:0 1 340px;background:#e5e7eb;color:#111}
 #all{background:#374151}
+.done{background:#16a34a;flex:0 0 auto}
+#reset{background:#6b7280}
 </style>
 </head>
 <body>
@@ -32,11 +34,16 @@ iframe{flex:0 1 340px;width:100%;max-width:340px;height:64px;border:0}
 </select>
 <button id="go">一覧を出す</button>
 <button id="all" hidden>全部順番に読み込む</button>
+<button id="reset">完了済みを戻す</button>
+<span id="count"></span>
 </p>
 <p>変換ボタンは押した曲だけ読み込む。一斉リクエストで詰まらないようにしてある。</p>
 <div id="out"></div>
 <script>
 let loaders = [];
+const doneSet = new Set(JSON.parse(localStorage.getItem('buttons-done')||'[]'));
+function saveDone(){ localStorage.setItem('buttons-done', JSON.stringify([...doneSet])); }
+function updateCount(){ const n=document.querySelectorAll('.item').length; document.getElementById('count').textContent = n ? '残り'+n+'曲' : ''; }
 // タイトル取得は同時4件まで
 const queue = []; let running = 0;
 function pump(){ while(running<4 && queue.length){ const job=queue.shift(); running++; job().finally(()=>{running--; pump();}); } }
@@ -47,7 +54,7 @@ document.getElementById('go').onclick = () => {
   const lines = [...new Set(document.getElementById('urls').value.split(/\s+/).map(s=>s.trim()).filter(s=>/^https?:\/\//.test(s)))];
   const out = document.getElementById('out');
   out.innerHTML = ''; loaders = [];
-  for (const u of lines) {
+  for (const u of lines.filter(u=>!doneSet.has(u))) {
     const div = document.createElement('div'); div.className='item';
     const meta = document.createElement('div'); meta.className='meta';
     const title = document.createElement('div'); title.className='title'; title.textContent = 'タイトル取得中…';
@@ -63,7 +70,9 @@ document.getElementById('go').onclick = () => {
     };
     btn.onclick = load;
     loaders.push(load);
-    div.append(meta, btn);
+    const done = document.createElement('button'); done.className='done'; done.textContent='完了';
+    done.onclick = () => { doneSet.add(u); saveDone(); div.remove(); updateCount(); };
+    div.append(meta, btn, done);
     out.append(div);
     enqueue(() => fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent(u) + '&format=json')
       .then(r => { if (!r.ok) throw 0; return r.json(); })
@@ -71,9 +80,10 @@ document.getElementById('go').onclick = () => {
       .then(d => { title.textContent = d.title || '（タイトル不明）'; })
       .catch(() => { title.textContent = '（タイトル取得失敗）'; }));
   }
-  document.getElementById('all').hidden = !lines.length;
+  document.getElementById('all').hidden = !lines.length; updateCount();
   if (!lines.length) out.textContent = 'URLが無い';
 };
+document.getElementById('reset').onclick = () => { doneSet.clear(); saveDone(); document.getElementById('go').click(); };
 document.getElementById('all').onclick = async (e) => {
   e.target.disabled = true;
   for (const load of loaders) { load(); await new Promise(r => setTimeout(r, 1200)); }
