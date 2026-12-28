@@ -9,9 +9,11 @@ body{font-family:-apple-system,sans-serif;margin:16px;background:#f5f5f7;color:#
 textarea{width:100%;height:140px;font-size:16px;box-sizing:border-box}
 button{font-size:16px;padding:10px 18px;border-radius:10px;border:0;background:#2563eb;color:#fff}
 select{font-size:16px;padding:8px}
-.item{margin:14px 0;padding:10px;background:#fff;border-radius:12px}
-.url{font-size:12px;color:#666;word-break:break-all;margin-bottom:6px}
-iframe{width:100%;max-width:340px;height:64px;border:0}
+.item{margin:14px 0;padding:10px;background:#fff;border-radius:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.meta{flex:1 1 200px;min-width:0}
+.title{font-size:15px;font-weight:600;word-break:break-word}
+.url{font-size:12px;color:#666;word-break:break-all;margin-top:4px}
+iframe{flex:0 1 340px;width:100%;max-width:340px;height:64px;border:0}
 </style>
 </head>
 <body>
@@ -37,13 +39,21 @@ document.getElementById('go').onclick = () => {
   out.innerHTML = '';
   for (const u of lines) {
     const div = document.createElement('div'); div.className='item';
+    const meta = document.createElement('div'); meta.className='meta';
+    const title = document.createElement('div'); title.className='title'; title.textContent = 'タイトル取得中…';
     const label = document.createElement('div'); label.className='url'; label.textContent = fmt + ' · ' + u;
+    meta.append(title, label);
     const f = document.createElement('iframe');
     f.src = 'https://p.savenow.to/api/button/?url=' + encodeURIComponent(u) + '&f=' + fmt;
     f.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads allow-top-navigation-by-user-activation');
     f.loading = 'lazy';
-    div.append(label, f);
+    div.append(meta, f);
     out.append(div);
+    fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent(u) + '&format=json')
+      .then(r => { if (!r.ok) throw 0; return r.json(); })
+      .catch(() => fetch('https://noembed.com/embed?url=' + encodeURIComponent(u)).then(r => r.json()))
+      .then(d => { title.textContent = d.title || '（タイトル不明）'; })
+      .catch(() => { title.textContent = '（タイトル取得失敗）'; });
   }
   if (!lines.length) out.textContent = 'URLが無い';
 };
