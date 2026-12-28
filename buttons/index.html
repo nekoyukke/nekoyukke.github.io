@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ボタン並べ</title>
+<style>
+body{font-family:-apple-system,sans-serif;margin:16px;background:#f5f5f7;color:#111}
+textarea{width:100%;height:140px;font-size:16px;box-sizing:border-box}
+button{font-size:16px;padding:10px 18px;border-radius:10px;border:0;background:#2563eb;color:#fff}
+select{font-size:16px;padding:8px}
+.item{margin:14px 0;padding:10px;background:#fff;border-radius:12px}
+.url{font-size:12px;color:#666;word-break:break-all;margin-bottom:6px}
+iframe{width:100%;max-width:340px;height:64px;border:0}
+</style>
+</head>
+<body>
+<h2>ボタン並べ</h2>
+<p>URLを1行に1つ貼る。広告タブはsandboxで封じてある。</p>
+<textarea id="urls" placeholder="https://www.youtube.com/watch?v=..."></textarea>
+<p>
+<select id="fmt">
+<option value="mp3" selected>mp3</option>
+<option value="720">720p</option>
+<option value="1080">1080p</option>
+<option value="m4a">m4a</option>
+<option value="flac">flac</option>
+</select>
+<button id="go">ボタンを出す</button>
+</p>
+<div id="out"></div>
+<script>
+document.getElementById('go').onclick = () => {
+  const fmt = document.getElementById('fmt').value;
+  const lines = [...new Set(document.getElementById('urls').value.split(/\s+/).map(s=>s.trim()).filter(s=>/^https?:\/\//.test(s)))];
+  const out = document.getElementById('out');
+  out.innerHTML = '';
+  for (const u of lines) {
+    const div = document.createElement('div'); div.className='item';
+    const label = document.createElement('div'); label.className='url'; label.textContent = fmt + ' · ' + u;
+    const f = document.createElement('iframe');
+    f.src = 'https://p.savenow.to/api/button/?url=' + encodeURIComponent(u) + '&f=' + fmt;
+    f.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads allow-top-navigation-by-user-activation');
+    f.loading = 'lazy';
+    div.append(label, f);
+    out.append(div);
+  }
+  if (!lines.length) out.textContent = 'URLが無い';
+};
+</script>
+</body>
+</html>
