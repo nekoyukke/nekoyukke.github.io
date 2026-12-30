@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pico-python — 英単語100語で指示してPythonを出す</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif;
+         margin: 0 auto; max-width: 860px; padding: 20px 16px 48px;
+         line-height: 1.75; }
+  h1 { font-size: 1.55rem; line-height: 1.35; margin: 0 0 6px; }
+  h2 { font-size: 1.18rem; margin: 34px 0 8px; }
+  h3 { font-size: 1rem; margin: 20px 0 6px; }
+  p { margin: 8px 0; }
+  .sub { opacity: .78; margin-bottom: 18px; }
+  .card { border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+          border-radius: 14px; padding: 14px 16px; margin-top: 16px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  button { font: inherit; padding: 8px 14px; border-radius: 999px;
+           cursor: pointer; color: inherit; background: transparent;
+           border: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+  button:active { opacity: .6; }
+  button:disabled { opacity: .45; cursor: default; }
+  label { display: block; font-size: .88rem; opacity: .82; margin: 10px 0 4px; }
+  textarea { width: 100%; font: ui-monospace, SFMono-Regular, Menlo, monospace;
+             font-size: 1rem; line-height: 1.5; padding: 10px 12px;
+             border-radius: 12px; resize: vertical;
+             border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+             background: Canvas; color: CanvasText; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+         margin-top: 10px; }
+  .warn { font-size: .88rem; opacity: .82; }
+  pre { font: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92rem;
+        line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+        margin: 0; overflow-x: auto; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+         font-size: .92em; }
+  table { border-collapse: collapse; width: 100%; font-size: .88rem;
+          margin: 10px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 8px 6px 0;
+           border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+           word-break: break-word; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: .86rem; }
+  .ok { font-weight: 700; white-space: nowrap; }
+  .vocab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+                gap: 6px 14px; margin: 8px 0 16px; }
+  .vocab-item { font-size: .9rem; }
+  .vocab-item b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                  font-weight: 600; }
+  .vocab-item span { opacity: .72; }
+  .note { border-left: 3px solid color-mix(in srgb, currentColor 35%, transparent);
+          padding-left: 12px; opacity: .9; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  ul { margin: 8px 0; padding-left: 1.4em; }
+  li { margin: 4px 0; }
+  @media (max-width: 560px) {
+    body { padding: 16px 12px 40px; }
+    h1 { font-size: 1.32rem; }
+    .vocab-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+    table { font-size: .82rem; }
+  }
+</style>
+</head>
+<body>
+<h1>pico-python</h1>
+<div class="sub">英単語100語だけの小さい言語で指示を出すと、84,528パラメータの
+小さいTransformerがPython関数を生成する実験。推論も実行テストもブラウザの中だけで、
+サーバーには何も送らない。</div>
+
+<div class="card">
+  <h2 style="margin-top:0">試す</h2>
+  <div class="examples" id="examples"></div>
+  <label for="instruction">pico指示</label>
+  <textarea id="instruction" rows="2" spellcheck="false"></textarea>
+  <div class="row">
+    <button type="button" id="run">Pythonを生成</button>
+    <span class="warn" id="warn"></span>
+  </div>
+  <div id="outWrap" hidden>
+    <h3>生成されたPython</h3>
+    <pre id="code"></pre>
+  </div>
+  <div id="testWrap" hidden>
+    <h3 id="testTitle">実行テスト</h3>
+    <p class="warn" id="testNote"></p>
+    <table>
+      <thead><tr><th>入力 a</th><th>出力</th><th>期待</th><th>判定</th></tr></thead>
+      <tbody id="tests"></tbody>
+    </table>
+  </div>
+</div>
+
+<h2>これは何か</h2>
+<p>pico-langは、語彙と文法を極端に絞ることで、小さいモデルでも扱えるようにする
+人工言語の実験。その次の版として、綴りを英単語そのものにし、語彙を100語にした。
+このページのモデルは、その100語で書いた指示からPythonの短い関数を生成する。</p>
+<p>自然な英語を理解するモデルではない。指示は決まった型で書く。
+範囲を閉じ、書き方を1通りに固定する代わりに、8万パラメータ級でも
+かなり正確に振る舞える、というのがこの実験の要点。</p>
+
+<h2>指示の書き方</h2>
+<p>基本形は「対象・操作・定数・<code>return?</code>」の順で、活用も省略もしない。
+末尾の <code>?</code> は依頼の印。数字はそのまま書く。</p>
+<table>
+  <thead><tr><th>pico指示</th><th>意味</th><th>生成されるPythonの骨格</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">list total function write?</td>
+        <td>リストの合計を返す関数を書け</td>
+        <td class="mono">def f(a): … return s</td></tr>
+    <tr><td class="mono">function list small order sort return?</td>
+        <td>リストを小さい順に並べ替えて返せ</td>
+        <td class="mono">バブルソートの二重ループ</td></tr>
+    <tr><td class="mono">function list 37 big choose return?</td>
+        <td>37より大きいものだけ選んで返せ</td>
+        <td class="mono">return [x for x in a if x &gt; 37]</td></tr>
+    <tr><td class="mono">function list number 13 multiply -37 add return?</td>
+        <td>各数を13倍して-37を足して返せ</td>
+        <td class="mono">return [x * 13 + -37 for x in a]</td></tr>
+    <tr><td class="mono">function string reverse return?</td>
+        <td>文字列を逆にして返せ</td>
+        <td class="mono">for c in a: r = c + r</td></tr>
+  </tbody>
+</table>
+<p class="note">一部の指示には2通りの言い方がある（例: <code>function list total return?</code> と
+<code>list total function write?</code>）。それ以外の自由な言い換えは学習していないので、
+型から外れると崩れる。</p>
+
+<h2>語彙100語</h2>
+<p>会話・ゲーム用の基本語に、プログラミング指示用の語を足して100語。
+意味は1語につき1つに固定する想定で、反対の意味は別の語で表す。</p>
+<div id="vocab"></div>
+
+<h3>Python追加語（9語）</h3>
+<p>100語だけでは足りなかった指示用の語。</p>
+<div class="vocab-grid" id="pythonAdd"></div>
+
+<h3>トークンの切り方</h3>
+<p>picoの100語、Python追加9語、Pythonキーワード35語
+（<code>def</code> <code>return</code> <code>for</code> <code>if</code> <code>True</code> など）は
+それぞれ1トークン。数字・記号・識別子・空白は1文字ずつ。
+特殊トークン4個を合わせて語彙は合計196。</p>
+<pre>function list total return?
+→ [function] [ ] [list] [ ] [total] [ ] [return] [?]
+
+def f(a):
+    return True
+→ [def] [ ] [f] [(] [a] [)] [:] [改行] [ ]×4 [return] [ ] [True]</pre>
+
+<h2>モデルと結果</h2>
+<table>
+  <tbody>
+    <tr><th>モデル</th><td>decoder-only Transformer、d48・3層・4ヘッド・ffn128、
+      埋め込みと出力ヘッド共有、84,528パラメータ</td></tr>
+    <tr><th>学習データ</th><td>指示→Pythonのペア28,000件＋弱い種類を増やした追加29,900件。
+      32種類の関数（合計・積・最大・最小・反転・並べ替え・filter・map・count・
+      contains・index_of・take/drop・clamp・文字列操作など）</td></tr>
+    <tr><th>評価</th><td>学習に出ていない定数を含むval 640件。
+      完全一致 <b>97.7%</b>（625/640）、生成Pythonを実際に実行して
+      ランダム12テスト全通過が <b>99.1%</b>（634/640）</td></tr>
+    <tr><th>重み</th><td>float32のまま約478KBを静的同梱。量子化なし</td></tr>
+  </tbody>
+</table>
+<p>実行テストが完全一致より高いのは、正準形と違う書き方でも正しい実装が混ざるため。
+このページの実行テストは、生成Pythonのうちモデルが出す範囲の構文を
+ブラウザ内の小さいインタプリタで実行し、決定的な疑似乱数入力12件で
+意図した結果と比べている。指示が学習した型として認識できない場合は、
+判定なしで出力だけを表示する。</p>
+
+<h2>弱点</h2>
+<ul>
+  <li><b>数字コピー</b>：残る失敗はほぼこれ。学習に出ていない定数で
+    271→-71、37→97 のように写し間違えることがある。
+    例文ボタンの「失敗例」で実際に見られる。</li>
+  <li><b>言い換え</b>：一部の指示に2通りの型があるだけで、自由な言い換えは未検証。</li>
+  <li><b>合成</b>：「並べ替えてから先頭3個」のような操作の組み合わせは未検証。</li>
+  <li><b>範囲</b>：複数引数、副作用のある関数、入出力、例外処理は対象外。
+    valのユニークな指示は136件しかないので、99.1%は
+    「決まった型の指示＋未見定数」に対する数字。</li>
+</ul>
+
+<details>
+  <summary>Pythonキーワード35語</summary>
+  <p class="mono" id="keywords"></p>
+</details>
+
+<script src="weights.js"></script>
+<script src="model.js"></script>
+<script>
+const EXAMPLES = [
+  ["合計", "list total function write?"],
+  ["並べ替え", "function list small order sort return?"],
+  ["filter >37（未見定数）", "function list 37 big choose return?"],
+  ["map ×13-37（未見定数）", "function list number 13 multiply -37 add return?"],
+  ["clamp -19..37（未見定数）",
+   "function list number -19 small -19 37 big 37 clamp return?"],
+  ["文字列を逆に", "function string reverse return?"],
+  ["先頭11個（未見）", "function list first 11 return?"],
+  ["失敗例: ×2+271", "function list number 2 multiply 271 add return?"],
+];
+
+const VOCAB_CATEGORIES = [
+  ["代名詞・指示", [
+    ["I","私"],["you","あなた"],["he","彼"],["she","彼女"],
+    ["this","これ"],["that","それ"],["here","ここ"],["there","そこ"]]],
+  ["動詞", [
+    ["be","である"],["not","でない・否定"],["do","する"],["become","なる"],
+    ["go","行く"],["come","来る"],["see","見る"],["hear","聞く"],
+    ["say","言う"],["eat","食べる"],["drink","飲む"],["sleep","眠る"]]],
+  ["形容詞", [
+    ["big","大きい"],["small","小さい"],["new","新しい"],["old","古い"],
+    ["good","良い"],["bad","悪い"],["high","高い"],["low","低い"],
+    ["fast","速い"],["slow","遅い"],["hot","熱い"],["cold","冷たい"]]],
+  ["名詞", [
+    ["person","人"],["thing","物"],["time","時"],["place","場所"],
+    ["matter","事柄"],["money","金"],["water","水"],["food","食べ物"],
+    ["house","家"],["road","道"]]],
+  ["接続・疑問", [
+    ["if","もし"],["and","そして"],["but","しかし"],["because","なぜなら"],
+    ["why","なぜ"],["what","何"],["who","誰"],["when","いつ"]]],
+  ["コード基礎", [
+    ["number","数"],["repeat","繰り返す"],["return","返す"],["write","書く"],
+    ["read","読む"],["end","終わり・最後"],["before","前"],["same","同じ"]]],
+  ["画面", [
+    ["screen","画面"],["point","点"],["line","線"],["square","四角"],
+    ["circle","円"],["letter","文字"],["picture","絵"]]],
+  ["ゲーム", [
+    ["key","キー"],["mouse","マウス"],["press","押す"],["release","離す"],
+    ["frame","フレーム"],["wait","待つ"],["position","位置"],
+    ["speed","速さ"],["direction","向き"]]],
+  ["関係・その他", [
+    ["hit","当たる"],["near","近い"],["far","遠い"],["random","乱数"],
+    ["sound","音"],["list","リスト"],["function","関数"],
+    ["different","違う"],["stop","止まる"]]],
+  ["プログラミング指示", [
+    ["total","合計"],["product","積"],["reverse","逆にする"],
+    ["sort","並べ替える"],["choose","選ぶ"],["count","数える"],
+    ["first","最初"],["rest","残り"],["length","長さ"],["string","文字列"],
+    ["add","足す"],["multiply","掛ける"],["append","末尾に加える"],
+    ["biggest","最大"],["smallest","最小"],["contain","含む"],
+    ["index","位置・添字"]]],
+];
+
+const PYTHON_ADD_MEANINGS = [
+  ["all","すべて"],["positive","正の"],["order","順序"],["upper","大文字"],
+  ["lower","小文字"],["len","長さ（Python）"],["min","最小値"],
+  ["max","最大値"],["clamp","範囲に収める"],
+];
+
+function renderVocab(el, items) {
+  for (const [word, meaning] of items) {
+    const div = document.createElement("div");
+    div.className = "vocab-item";
+    const b = document.createElement("b");
+    b.textContent = word;
+    const span = document.createElement("span");
+    span.textContent = " " + meaning;
+    div.append(b, span);
+    el.appendChild(div);
+  }
+}
+
+const vocabEl = document.getElementById("vocab");
+for (const [category, items] of VOCAB_CATEGORIES) {
+  const h = document.createElement("h3");
+  h.textContent = category + "（" + items.length + "語）";
+  const grid = document.createElement("div");
+  grid.className = "vocab-grid";
+  renderVocab(grid, items);
+  vocabEl.append(h, grid);
+}
+renderVocab(document.getElementById("pythonAdd"), PYTHON_ADD_MEANINGS);
+document.getElementById("keywords").textContent = PICO_PY_KEYWORDS.join(" ");
+
+const inputEl = document.getElementById("instruction");
+const warnEl = document.getElementById("warn");
+const runEl = document.getElementById("run");
+inputEl.value = EXAMPLES[0][1];
+
+const exEl = document.getElementById("examples");
+for (const [name, instruction] of EXAMPLES) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = name;
+  b.onclick = () => { inputEl.value = instruction; run(); };
+  exEl.appendChild(b);
+}
+
+function fmt(v) {
+  if (v === undefined) return "—";
+  return JSON.stringify(v);
+}
+
+function run() {
+  const instruction = inputEl.value.trim();
+  warnEl.textContent = "";
+  if (!instruction) return;
+  const parsed = picoPyTokenize(instruction);
+  if (parsed.unknown.length) {
+    warnEl.textContent = "語彙にない文字: " +
+      [...new Set(parsed.unknown)].join(" ");
+    return;
+  }
+  runEl.disabled = true;
+  warnEl.textContent = "生成中…";
+  setTimeout(() => {
+    try {
+      const code = picoPyGenerate(instruction);
+      document.getElementById("outWrap").hidden = false;
+      document.getElementById("code").textContent = code || "（空）";
+      const test = picoPyTestGenerated(instruction, code, 12);
+      document.getElementById("testWrap").hidden = false;
+      document.getElementById("testTitle").textContent = test.recognized
+        ? "実行テスト: " + test.passed + " / " + test.total + " 通過"
+        : "実行結果（判定なし）";
+      document.getElementById("testNote").textContent = test.recognized
+        ? "生成Pythonをブラウザ内の小さいインタプリタで実行し、疑似乱数入力12件で意図した結果と比べている。"
+        : "この指示は学習した型として認識できなかったので、出力だけを表示している。";
+      const tbody = document.getElementById("tests");
+      tbody.textContent = "";
+      for (const r of test.results) {
+        const tr = document.createElement("tr");
+        const cells = [fmt(r.input),
+                       r.error ? r.error : fmt(r.output),
+                       test.recognized ? fmt(r.expected) : "—"];
+        for (const text of cells) {
+          const td = document.createElement("td");
+          td.className = "mono";
+          td.textContent = text;
+          tr.appendChild(td);
+        }
+        const tdOk = document.createElement("td");
+        tdOk.className = "ok";
+        tdOk.textContent = r.ok === null ? "—" : (r.ok ? "✓" : "✗");
+        tr.appendChild(tdOk);
+        tbody.appendChild(tr);
+      }
+      warnEl.textContent = "";
+    } catch (err) {
+      warnEl.textContent = err.name + ": " + err.message;
+    } finally {
+      runEl.disabled = false;
+    }
+  }, 30);
+}
+
+runEl.addEventListener("click", run);
+</script>
+</body>
+</html>
