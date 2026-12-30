@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pico-lang 会話</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 720px;
+         padding: 16px; line-height: 1.6; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .sub { opacity: .75; font-size: .9rem; margin-bottom: 16px; }
+  #log { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+  .msg { border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+         border-radius: 12px; padding: 8px 12px; }
+  .msg.user { align-self: flex-end; max-width: 90%; }
+  .msg.bot  { align-self: flex-start; max-width: 95%; }
+  .who { font-size: .75rem; opacity: .65; }
+  .pico { font-size: .85rem; opacity: .7; word-break: break-all; }
+  .mean { white-space: pre-wrap; word-break: break-word; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  button { font: inherit; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+           border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+           background: transparent; color: inherit; }
+  button:active { opacity: .6; }
+  form { display: flex; gap: 8px; position: sticky; bottom: 12px; }
+  input[type=text] { flex: 1; font: inherit; padding: 10px 12px; border-radius: 999px;
+                     border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+                     background: Canvas; color: CanvasText; min-width: 0; }
+  details { margin-top: 20px; font-size: .9rem; }
+  .vocab { word-break: break-all; opacity: .85; }
+  .warn { font-size: .85rem; opacity: .75; }
+</style>
+</head>
+<body>
+<h1>pico-lang 会話</h1>
+<div class="sub">語彙81語の人工言語で話す、77,232パラメータの小さいTransformer。
+ブラウザの中で推論してる。意味表記で入力してね（単語は空白区切り、？は省略可）。</div>
+
+<div class="examples" id="examples"></div>
+<div id="log"></div>
+
+<form id="form">
+  <input type="text" id="input" placeholder="あなた なに たべる？" autocomplete="off">
+  <button type="submit" id="send">送信</button>
+</form>
+<div class="warn" id="warn"></div>
+
+<details>
+  <summary>語彙81語と使い方</summary>
+  <p>会話のほか、描画・キー移動・演算のコード生成もできる。
+  座標は中央原点・y上向き・±100。キーは1上2下3左4右5決定6キャンセル。</p>
+  <p class="vocab" id="vocab"></p>
+</details>
+
+<script src="weights.js"></script>
+<script src="model.js"></script>
+<script>
+const EXAMPLES = [
+  "あなた なに たべる？",
+  "あなた だれ？",
+  "これ たかい？",
+  "がめん まる -50 25 10？",
+  "キー 4 まる 3 5？",
+  "まる あたる 2 10？",
+  "かず + * 12 3 4 かく？",
+];
+const logEl = document.getElementById("log");
+const inputEl = document.getElementById("input");
+const warnEl = document.getElementById("warn");
+
+document.getElementById("vocab").textContent =
+  PICO_MEANINGS.map(m => m + "=" + PICO_VOCAB[m]).join("　");
+
+const exEl = document.getElementById("examples");
+for (const ex of EXAMPLES) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = ex;
+  b.onclick = () => { inputEl.value = ex; ask(ex); };
+  exEl.appendChild(b);
+}
+
+// 空白なし入力を最長一致で単語に割る
+function segment(text) {
+  if (/\s/.test(text.trim())) return text.trim();
+  const words = [...PICO_MEANINGS].sort((a, b) => b.length - a.length);
+  const out = [];
+  let i = 0;
+  while (i < text.length) {
+    const rest = text.slice(i);
+    const hit = words.find(w => rest.startsWith(w));
+    if (hit) { out.push(hit); i += hit.length; continue; }
+    const m = rest.match(/^[0-9a-zA-Z+\-*/%]+/);
+    if (m) { out.push(m[0]); i += m[0].length; continue; }
+    out.push(text[i]); i++;
+  }
+  return out.join(" ");
+}
+
+function addMsg(who, meaning, pico) {
+  const div = document.createElement("div");
+  div.className = "msg " + who;
+  const w = document.createElement("div");
+  w.className = "who";
+  w.textContent = who === "user" ? "ねこ" : "pico";
+  const mean = document.createElement("div");
+  mean.className = "mean";
+  mean.textContent = meaning;
+  const p = document.createElement("div");
+  p.className = "pico";
+  p.textContent = pico;
+  div.append(w, mean, p);
+  logEl.appendChild(div);
+  div.scrollIntoView({ behavior: "smooth", block: "end" });
+  return div;
+}
+
+function ask(raw) {
+  let text = segment(raw.trim());
+  if (!text) return;
+  if (!/[？。！]$/.test(text)) text += "？";
+  const pico = picoEncode(text);
+  const dropped = [...pico].filter(c => !(c in PICO_C2I));
+  warnEl.textContent = dropped.length
+    ? "知らない文字を落とした: " + [...new Set(dropped)].join(" ") : "";
+  addMsg("user", text, pico);
+  const thinking = addMsg("bot", "考え中…", "");
+  // 描画を挟んでから同期推論する
+  setTimeout(() => {
+    const gen = picoGenerate(pico);
+    thinking.querySelector(".mean").textContent = picoDecode(gen) || "（無言）";
+    thinking.querySelector(".pico").textContent = gen;
+    thinking.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, 30);
+}
+
+document.getElementById("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const v = inputEl.value;
+  inputEl.value = "";
+  ask(v);
+});
+</script>
+</body>
+</html>
